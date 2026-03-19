@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>UMBRA_PORTAL_OVERRIDE_V17</title>
+    <style>
+        body { background: #000; color: #00ff41; font-family: 'Courier New', monospace; margin: 0; overflow: hidden; }
+        #terminal, #blue-console { display: flex; flex-direction: column; height: 100vh; padding: 20px; box-sizing: border-box; position: absolute; width: 100%; top: 0; left: 0; z-index: 10; }
+        #blue-console { background: #0000aa; color: #ffffff; display: none; z-index: 20; }
+        #console, #blue-log { flex-grow: 1; overflow-y: auto; white-space: pre-wrap; font-size: 13px; }
+        .input-line { display: flex; background: rgba(0,255,65,0.05); padding: 10px; border: 1px solid #00ff41; margin-top: 10px; }
+        input { background: transparent; border: none; color: inherit; outline: none; width: 90%; font-size: 1.1rem; font-family: inherit; }
+        #game-view { display: none; position: relative; width: 100vw; height: 100vh; }
+        canvas { width: 100%; height: 100%; image-rendering: pixelated; }
+        #prompt { position: absolute; top: 70%; left: 50%; transform: translateX(-50%); color: #fff; font-size: 1.2rem; pointer-events: none; text-shadow: 2px 2px #000; }
+        #win-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #fff; color: #000; display: none; align-items: center; justify-content: center; font-size: 5rem; z-index: 100; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div id="win-screen">ТЫ ПОБЕДИЛ</div>
+
+<div id="terminal">
+    <div id="console"></div>
+    <div class="input-line"><span>USER@UMBRA:~$ </span><input type="text" id="cmd" autofocus></div>
+</div>
+
+<div id="blue-console">
+    <div id="blue-log">*** EMERGENCY SHELL ***<br>Core stabilized. Waiting for command: recovery, delete_interloper</div>
+    <div class="input-line"><span>SYS#> </span><input type="text" id="blue-cmd"></div>
+</div>
+
+<div id="game-view">
+    <canvas id="canvas"></canvas>
+    <div id="prompt"></div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let player = { x: 0, y: 0, yaw: 0, pitch: 0, hasKey: false }, objects = [], keys = {}, t = 0;
+let level = 'FIELD', isWin = false, portalsActive = false;
+
+const log = (m, cl="#00ff41") => {
+    const d = document.createElement('div'); d.style.color = cl; d.textContent = `> ${m}`;
+    const con = document.getElementById('console'); con.appendChild(d); con.scrollTop = con.scrollHeight;
+};
+
+log("SYSTEM READY.");
+log("Введите 'play_demo' для начала.");
+log("ВНИМАНИЕ: Для активации всех шлюзов требуется команда 'init_gateways'.", "#ffcc00");
+
+document.getElementById('cmd').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+        let v = e.target.value.trim().toLowerCase();
+        e.target.value = '';
+        
+        if (v === 'init_gateways') {
+            portalsActive = true;
+            log("ПРОТОКОЛ АКТИВИРОВАН. Обнаружено 4 пространственных разлома.", "#fff");
+        } 
+        else if (v === 'play_demo' || v.startsWith('tp')) {
+            start(); initLevel(v.split(' ')[1]?.toUpperCase() || 'FIELD');
+        }
+    }
+});
+
+document.getElementById('blue-cmd').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+        if (e.target.value === 'delete_interloper' || e.target.value === 'recovery') location.reload();
+    }
+});
+
+function initLevel(lvl) {
+    level = lvl; objects = []; t = 0;
+    if (lvl === 'FIELD') {
+        player = { x: 0, y: 0, yaw: 0, pitch: 0 };
+        // Всегда есть только Белый портал
+        objects.push({ type: 'PORTAL', x: 500, y: 500, target: 'WHITE', color: '#fff', size: 80 });
+        
+        // Остальные появляются только если введена команда
+        if (portalsActive) {
+            objects.push({ type: 'PORTAL', x: -500, y: 500, target: 'STORAGE', color: '#8b4513', size: 80 });
+            objects.push({ type: 'PORTAL', x: 0, y: 800, target: 'TUNNEL', color: '#222', size: 80 });
+            objects.push({ type: 'PORTAL', x: 1000, y: 0, target: 'DEV_ROOM', color: '#f0f', size: 100 });
+            objects.push({ type: 'HINT', x: 0, y: 200, text: "ВСЕ ШЛЮЗЫ ОТКРЫТЫ", size: 30 });
+        } else {
+            objects.push({ type: 'HINT', x: 0, y: 200, text: "АКТИВИРОВАН ТОЛЬКО СЕКТОР: WHITE", size: 30 });
+        }
+    } else if (lvl === 'WHITE') {
+        player = { x: 0, y: 0, yaw: 0, pitch: 0 };
+        objects.push({ type: 'INTERLOPER', x: 500, y: 500, size: 120 });
+    } else if (lvl === 'DEV_ROOM') {
+        player = { x: 0, y: 0, yaw: -1.57, pitch: 0 };
+        objects.push({ type: 'BIG_CONE', x: 0, y: 400, size: 250 });
+        objects.push({ type: 'RED_BUTTON', x: 150, y: 350, size: 40 });
+    } else if (lvl === 'STORAGE') {
+        for(let i=0; i<15; i++) objects.push({ type: 'BOX', x: (Math.random()-0.5)*1000, y: Math.random()*1000, size: 50 });
+    } else if (lvl === 'TUNNEL') {
+        for(let i=0; i<10; i++) objects.push({ type: 'PILLAR', x: (i%2?80:-80), y: i*300, size: 120 });
+    }
+}
+
+function start() {
+    document.getElementById('terminal').style.display = 'none';
+    document.getElementById('game-view').style.display = 'block';
+    canvas.requestPointerLock();
+}
+
+document.addEventListener('mousemove', (e) => {
+    if (document.pointerLockElement === canvas) {
+        player.yaw += e.movementX * 0.003;
+        player.pitch = Math.max(-1.4, Math.min(1.4, player.pitch - e.movementY * 0.003));
+    }
+});
+
+function update() {
+    if (isWin) return;
+    let s = 5;
+    if(keys['KeyW']) { player.x += Math.cos(player.yaw)*s; player.y += Math.sin(player.yaw)*s; }
+    if(keys['KeyS']) { player.x -= Math.cos(player.yaw)*s; player.y -= Math.sin(player.yaw)*s; }
+    if(keys['KeyA']) { player.x += Math.cos(player.yaw - 1.57)*s; player.y += Math.sin(player.yaw - 1.57)*s; }
+    if(keys['KeyD']) { player.x += Math.cos(player.yaw + 1.57)*s; player.y += Math.sin(player.yaw + 1.57)*s; }
+
+    const pr = document.getElementById('prompt'); pr.textContent = "";
+    objects.forEach(obj => {
+        let d = Math.hypot(player.x - obj.x, player.y - obj.y);
+        
+        if (obj.type === 'PORTAL' && d < 70) {
+            pr.textContent = `ВОЙТИ В РАЗЛОМ: ${obj.target} [E]`;
+            if (keys['KeyE']) initLevel(obj.target);
+        }
+        if (obj.type === 'RED_BUTTON' && d < 80) {
+            pr.textContent = "[E] ИНИЦИИРОВАТЬ СБРОС";
+            if (keys['KeyE']) { 
+                isWin = true; document.exitPointerLock(); 
+                document.getElementById('win-screen').style.display = 'flex';
+                setTimeout(() => {
+                    document.getElementById('win-screen').style.display = 'none';
+                    document.getElementById('game-view').style.display = 'none';
+                    document.getElementById('blue-console').style.display = 'flex';
+                }, 2000);
+            }
+        }
+    });
+}
+
+function render() {
+    ctx.fillStyle = (level === 'WHITE') ? '#fff' : (level === 'DEV_ROOM' ? '#200030' : '#000');
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    const FOV = 1.1;
+    objects.sort((a,b) => Math.hypot(player.x - b.x, player.y - b.y) - Math.hypot(player.x - a.x, player.y - a.y));
+    
+    objects.forEach(obj => {
+        let dx = obj.x - player.x, dy = obj.y - player.y, dist = Math.hypot(dx, dy);
+        let angle = Math.atan2(dy, dx) - player.yaw;
+        while(angle < -Math.PI) angle += Math.PI*2; while(angle > Math.PI) angle -= Math.PI*2;
+
+        if (Math.abs(angle) < FOV) {
+            let x = (angle / FOV) * canvas.width/2 + canvas.width/2;
+            let h = (obj.size * 320) / (dist * Math.cos(angle));
+            let y = canvas.height/2 + (player.pitch * 250);
+
+            if (obj.type === 'PORTAL') {
+                ctx.fillStyle = obj.color;
+                ctx.beginPath();
+                ctx.moveTo(x, y - h); ctx.lineTo(x + h/3, y); ctx.lineTo(x, y + h); ctx.lineTo(x - h/3, y);
+                ctx.fill();
+                ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+            } else if (obj.type === 'BIG_CONE') {
+                ctx.fillStyle = '#f0f'; ctx.beginPath(); ctx.moveTo(x,y-h); ctx.lineTo(x+h/2,y+h); ctx.lineTo(x-h/2,y+h); ctx.fill();
+            } else if (obj.type === 'RED_BUTTON') {
+                ctx.fillStyle = '#f00'; ctx.fillRect(x-h/2, y-h/2, h, h);
+            } else if (obj.type === 'INTERLOPER') {
+                ctx.fillStyle = '#000'; ctx.fillRect(x - h/4, y - h/2, h/2, h); 
+            } else if (obj.type === 'BOX' || obj.type === 'PILLAR') {
+                ctx.fillStyle = '#333'; ctx.fillRect(x-h/2, y-h, h, h*2);
+            } else if (obj.type === 'HINT') {
+                ctx.fillStyle = '#00ff41'; ctx.font = `${h/4}px Courier New`; ctx.fillText(obj.text, x - h, y);
+            }
+        }
+    });
+}
+
+function loop() { t += 0.03; update(); render(); requestAnimationFrame(loop); }
+window.onkeydown = (e) => keys[e.code] = true;
+window.onkeyup = (e) => keys[e.code] = false;
+window.onresize = () => { canvas.width = window.innerWidth/2; canvas.height = window.innerHeight/2; };
+window.onresize(); loop();
+</script>
+</body>
+</html>
